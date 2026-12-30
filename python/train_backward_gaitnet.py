@@ -102,8 +102,9 @@ class VAELearner:
         init_w[22:24] *= w_toe
         init_w[35:37] *= w_toe
 
+        # Both the training input and decoder flatten [frame, pose_dof].
         self.init_w = torch.tensor(
-            np.repeat(init_w, 60), dtype=torch.float32, device=self.device)
+            np.tile(init_w, self.frame_num), dtype=torch.float32, device=self.device)
 
     def get_weights(self) -> Dict:
         return {
