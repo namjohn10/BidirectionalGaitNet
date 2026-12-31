@@ -97,36 +97,19 @@ if __name__ == "__main__":
     print("motion path : ", args.motion)
     print("save path : ", args.save)
 
+    if __package__:
+        from .motion_batches import save_motion_batches
+    else:
+        from motion_batches import save_motion_batches
 
-    train_filenames = os.listdir(args.motion)
-    train_filenames.sort()
-
-    file_idx = 0
-
-    # Environment Loeading
     env = RayEnvManager(args.env)
-
-    # Loading all motion from file Data PreProcessing
-    file_idx = 0
-    save_idx = 0
-    results = []
-
+    train_filenames = sorted(os.listdir(args.motion))
     print(len(train_filenames), ' files are loaded ....... ')
-    # while True:
-    while file_idx < len(train_filenames):
-        f = train_filenames[file_idx % len(train_filenames)]
-        file_idx += 1
-        if f[-4:] != ".npz":
-            # print(path, ' is not npz file')
-            continue
-        path = args.motion + '/' + f
-
-        results += convertToRefinedMotion(path, env.getNumKnownParam())
-
-        if len(results) > 4096:
-            res = results[:4096]
-            motions = np.array([r[0] for r in res])
-            params = np.array([r[1] for r in res])
-            np.savez_compressed(args.save + "/" + args.name + "_" + str(save_idx), motions=motions, params=params)
-            results = results[4096:]
-            save_idx += 1
+    records = (
+        record
+        for filename in train_filenames if filename.endswith(".npz")
+        for record in convertToRefinedMotion(
+            os.path.join(args.motion, filename), env.getNumKnownParam()
+        )
+    )
+    save_motion_batches(records, args.save, args.name, start_index=0)
