@@ -37,7 +37,7 @@ class C3D_Reader
         C3D_Reader(std::string skel_path, std::string marker_path, Environment *env);
         ~C3D_Reader();
 
-        int getFrameRate() { return mFrameRate; }
+        double getFrameRate() { return mFrameRate; }
         
 
         std::vector<Eigen::VectorXd> loadC3D(std::string path, double torsionL = 0.0, double torsionR = 0.0, double scale = 1.0, double height = 0.0);
@@ -151,7 +151,7 @@ class C3D_Reader
         // std::vector<Eigen::VectorXd> mMarkerPos;
         std::vector<std::vector<Eigen::Vector3d>> mOriginalMarkers;
         int mMarkerIdx;
-        int mFrameRate;
+        double mFrameRate;
 
         double femurR_torsion;
         double femurL_torsion;

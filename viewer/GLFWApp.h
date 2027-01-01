@@ -151,7 +151,7 @@ private:
     // BVH Buffer
 
     std::vector<Eigen::VectorXd> mC3Dmotion;
-    int mC3DCount;
+    double mC3DFrameTicks = 0.0;
 
     C3D_Reader* mC3DReader;
 

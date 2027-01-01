@@ -26,9 +26,12 @@ def load_c3d(c3d_path):
                 ps.append(p)
 
             total_points.append(copy.deepcopy(ps))
+        frame_rate = float(reader.header.frame_rate)
+        if not math.isfinite(frame_rate) or frame_rate <= 0:
+            raise ValueError(f'Invalid C3D point rate: {frame_rate}')
         print(labels)
         print('Succesfully loaded c3d file')
-        return labels, total_points, int(reader.header.frame_rate)
+        return labels, total_points, frame_rate
 
 
 

@@ -74,7 +74,7 @@ std::vector<Eigen::VectorXd> C3D_Reader::loadC3D(std::string path, double torsio
 {
     py::tuple c3d = py::module::import("c3dTobvh").attr("load_c3d")(path);
 
-    mFrameRate = c3d[2].cast<int>();
+    mFrameRate = c3d[2].cast<double>();
 
     std::vector<Eigen::VectorXd> motion;
 
