@@ -2,12 +2,9 @@
 
 
 import argparse
-from pysim import RayEnvManager
 import numpy as np
 import os
 # from ray_train import RefLearner
-import pickle5 as pickle
-from torch.utils.tensorboard import SummaryWriter
 
 parser = argparse.ArgumentParser()
 
@@ -20,16 +17,13 @@ parser.add_argument("--name", type=str, default="refined_data")
 # convert raw motion to refined motion (2cycles, 60 frames)
 def convertToRefinedMotion(f, num_known_param, resolution=30, max_motions=1000000):
 
-    # refined_motion : [motion, knownparam, truthparam]
-    # return : list of refined_motion
+    # Each record pairs two cycles of poses with one parameter vector.
     result = []
 
     # make reference phi
     phis = []
     for i in range(resolution * 2):
         phis.append(i / resolution)
-
-    # input_motions = [[],[]] # gait + knownparam , truth param
 
     loaded_file = np.load(f)
 
@@ -65,14 +59,17 @@ def convertToRefinedMotion(f, num_known_param, resolution=30, max_motions=100000
                     v1 = loaded_motions[i+motion_idx][3:6] - loaded_motions[i+motion_idx-1][3:6]
                     v2 = loaded_motions[i+motion_idx+1][3:6] - loaded_motions[i+motion_idx][3:6]
 
-                    p = (w1 * env.posToSixDof(loaded_motions[i+motion_idx][:-1]) + w2 * env.posToSixDof(loaded_motions[i+motion_idx+1][:-1])) / (w1 + w2)
+                    current = env.posToSixDof(loaded_motions[i+motion_idx][:-1])
+                    following = env.posToSixDof(loaded_motions[i+motion_idx+1][:-1])
+                    p = (w1 * current + w2 * following) / (w1 + w2)
                     v = (w1 * v1 + w2 * v2) / (w1 + w2)
 
                     p[6] = v[0]
                     p[8] = v[2]
 
-                    # concatenate 'p' and 'param'
-                    refined_motion[0].append(np.concatenate((p, param[:num_known_param]), axis=0))
+                    # Both trainers read the conditions separately from params.
+                    # A double-precision phase can promote the interpolated pose.
+                    refined_motion[0].append(p.astype(current.dtype, copy=False))
                     phi_idx += 1
                 else:
                     motion_idx += 1
@@ -91,6 +88,8 @@ def save_motions(motions, params):
 
 
 if __name__ == "__main__":
+    from pysim import RayEnvManager
+
     args = parser.parse_args()
 
     ## print args information 
