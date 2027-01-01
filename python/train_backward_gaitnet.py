@@ -63,7 +63,8 @@ class VAELearner:
                  batch_size=128,
                  encoder_hidden_dims=None,
                  decoder_hidden_dims=None,
-                 model=None):
+                 model=None,
+                 param_names=None):
         self.device = device
         self.pose_dof = pose_dof
         self.frame_num = frame_num
@@ -75,6 +76,19 @@ class VAELearner:
         self.learning_rate = self.default_learning_rate
 
         self.num_known_param = num_known_param
+        # AdvancedVAE returns the known prefix followed by the inferred conditions.
+        # Length and force groups need not have the same number of entries.
+        if param_names is None:
+            # Preserve the old split for direct callers without environment metadata.
+            self.condition_weights = torch.ones(num_paramstate, device=device)
+            self.condition_weights[(num_paramstate - num_known_param) // 2:] = w_weakness
+        else:
+            if len(param_names) != num_paramstate:
+                raise ValueError("Expected one parameter name per condition")
+            self.condition_weights = torch.tensor(
+                [w_weakness if name.startswith("muscle_force_") else 1.0
+                 for name in param_names], device=device)
+
         if model:
             self.model = model
         else:
@@ -139,6 +153,9 @@ class VAELearner:
         self.optimizer.load_state_dict(torch.load(
             path.with_suffix(".opt" + path.suffix)))
 
+    def condition_loss(self, conditions):
+        return ((1.0 - conditions) * self.condition_weights).pow(2).mean()
+
     def learn(self, motion_all) -> Dict:
 
         converting_time = 0.0
@@ -171,13 +188,7 @@ class VAELearner:
                 kld_loss = torch.mean(-0.5 * torch.sum(1 +
                                       log_var - mu ** 2 - log_var.exp(), dim=1), dim=0)
 
-                # condition diff
-                condition_diff = torch.ones(
-                    conditions.shape, device="cuda") - (conditions).cuda()
-                weakness_num = (self.num_paramstate -
-                                self.num_known_param) // 2
-                condition_diff[:, weakness_num:] *= w_weakness
-                regul_loss = condition_diff.pow(2).mean()
+                regul_loss = self.condition_loss(conditions)
 
                 # Multiply the weight
 
@@ -231,7 +242,8 @@ if __name__ == "__main__":
 
     # (1) Declare VAE Learner
     vae_learner = VAELearner(device, len(env.posToSixDof(env.getPositions())), 60, len(
-        env.getNormalizedParamState()), env.getNumKnownParam(), fgn.cpu().state_dict(), learning_rate=1E-5, batch_size=32, num_epochs=10)
+        env.getNormalizedParamState()), env.getNumKnownParam(), fgn.cpu().state_dict(), learning_rate=1E-5, batch_size=32,
+        num_epochs=10, param_names=env.getParamName())
 
     # (2) Training Dataset Loading
     f = open(args.motion, 'r')
