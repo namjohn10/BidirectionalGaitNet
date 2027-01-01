@@ -1,4 +1,5 @@
 #include "GLFWApp.h"
+#include <cmath>
 #ifndef STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #endif
@@ -48,8 +49,6 @@ GLFWApp::GLFWApp(int argc, char **argv, bool rendermode)
     mMuscleRenderType = activatonLevel;
     mMuscleRenderTypeInt = 2;
     mMuscleResolution = 0.0;
-
-    mC3DCount = 0;
 
     // Forward GaitNEt
     selected_fgn = 0;
@@ -289,23 +288,24 @@ void GLFWApp::update(bool _isSave)
 
         mEnv->setAction(action.cast<double>());
     }
+    const int simHz = mEnv->getSimulationHz();
+    const int steps = _isSave ? simHz / 120 : simHz / mEnv->getControlHz() / 2;
+    mEnv->step(steps);
     if (_isSave)
-    {
-        mEnv->step(mEnv->getSimulationHz() / 120);
         mMotionBuffer.push_back(mEnv->getCharacter(0)->getSkeleton()->getPositions());
-    }
-    else
-        mEnv->step(mEnv->getSimulationHz() / mEnv->getControlHz() / 2);
-    // mEnv->step(1);
 
-    if (mC3Dmotion.size() > 0)
+    if (!mC3Dmotion.empty())
     {
-        if (mC3DCount + (mC3DReader->getFrameRate() / 60) >= mC3Dmotion.size())
+        // Keep fractional frames in simulation ticks until drawing. In step(0)
+        // the environment advances a full control interval.
+        const int elapsed = steps ? steps : simHz / mEnv->getControlHz();
+        mC3DFrameTicks += elapsed * mC3DReader->getFrameRate();
+        const double loopTicks = static_cast<double>(mC3Dmotion.size()) * simHz;
+        if (mC3DFrameTicks >= loopTicks)
         {
-            mC3DCOM += mC3Dmotion.back().segment(3, 3); // mC3DReader->getBVHSkeleton()->getPositions().segment(3,3);
+            mC3DCOM += std::floor(mC3DFrameTicks / loopTicks) * mC3Dmotion.back().segment(3, 3);
+            mC3DFrameTicks = std::fmod(mC3DFrameTicks, loopTicks);
         }
-        mC3DCount += (mC3DReader->getFrameRate() / 60);
-        mC3DCount %= mC3Dmotion.size();
     }
 }
 
@@ -487,6 +487,7 @@ void GLFWApp::setEnv(Environment *env, std::string metadata)
 
     // Load C3D
 
+    mC3DFrameTicks = 0.0;
     mC3DCOM = Eigen::Vector3d::Zero();
 
     // load motion
@@ -647,6 +648,7 @@ void GLFWApp::drawGaitNetDisplay()
         mRenderC3D = true;
         mC3DReader = new C3D_Reader("../data/skeleton_gaitnet_narrow_model.xml", "../data/marker_set.xml", mEnv);
         mC3Dmotion = mC3DReader->loadC3D(mC3DList[selected_c3d], femur_torsion_l, femur_torsion_r, c3d_scale, height_offset); // /* ,torsionL, torsionR*/);
+        mC3DFrameTicks = 0.0;
         mC3DCOM = Eigen::Vector3d::Zero();
     }
 
@@ -1495,7 +1497,8 @@ void GLFWApp::drawSimFrame()
     if (mC3Dmotion.size() > 0 && !mRenderConditions && mRenderC3D)
     {
         auto skel = mC3DReader->getBVHSkeleton();
-        Eigen::VectorXd pos = mC3Dmotion[mC3DCount];
+        const auto frame = static_cast<std::size_t>(mC3DFrameTicks / mEnv->getSimulationHz());
+        Eigen::VectorXd pos = mC3Dmotion[frame];
 
         pos[3] += mC3DCOM[0];
         pos[5] += mC3DCOM[2];
@@ -1525,7 +1528,7 @@ void GLFWApp::drawSimFrame()
 
         // glColor4f(1.0, 0.0, 0.0, 1.0);
 
-        // for (auto p : mC3DReader->getMarkerPos(mC3DCount))
+        // for (auto p : mC3DReader->getMarkerPos(frame))
         //     GUI::DrawSphere(p, 0.01);
 
         // Draw Attached Marker
@@ -1534,8 +1537,8 @@ void GLFWApp::drawSimFrame()
         for (auto m : ms)
             GUI::DrawSphere(m.getGlobalPos(), 0.015);
         // drawThinSkeleton(skel);
-        // drawSkeleton(mTestMotion[mC3DCount % mTestMotion.size()], Eigen::Vector4d(1.0, 0.0, 0.0, 0.5));
-        // drawSkeleton(mEnv->getCharacter(0)->sixDofToPos(mC3DReader->mConvertedPos[mC3DCount % mC3DReader->mConvertedPos.size()]), Eigen::Vector4d(1.0, 0.0, 0.0, 0.5));
+        // drawSkeleton(mTestMotion[frame % mTestMotion.size()], Eigen::Vector4d(1.0, 0.0, 0.0, 0.5));
+        // drawSkeleton(mEnv->getCharacter(0)->sixDofToPos(mC3DReader->mConvertedPos[frame % mC3DReader->mConvertedPos.size()]), Eigen::Vector4d(1.0, 0.0, 0.0, 0.5));
     }
 
     // drawCollision();
@@ -1737,7 +1740,6 @@ void GLFWApp::mousePress(int button, int action, int mods)
 
 void GLFWApp::reset()
 {
-    mC3DCount = 0;
     mEnv->reset();
     mFGNRootOffset = mEnv->getCharacter(0)->getSkeleton()->getRootJoint()->getPositions().tail(3);
     mRewardBuffer.clear();
@@ -1745,6 +1747,7 @@ void GLFWApp::reset()
 
     mMotionRootOffset = Eigen::Vector3d::Zero();
     mMotionRootOffset[0] = 1.0;
+    mC3DFrameTicks = 0.0;
     mC3DCOM = Eigen::Vector3d::Zero();
 }
 
