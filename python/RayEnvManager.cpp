@@ -2,6 +2,7 @@
 
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
+#include <pybind11/stl.h>
 #include <Eigen/Dense>
 
 namespace py = pybind11;
@@ -180,6 +181,7 @@ PYBIND11_MODULE(pysim, m)
         .def("getMirrorPositions", &RayEnvManager::getMirrorPositions)
         .def("getParamStateFromNormalized", &RayEnvManager::getParamStateFromNormalized)
         .def("getNormalizedParamStateFromParam", &RayEnvManager::getNormalizedParamStateFromParam)
+        .def("getParamName", &RayEnvManager::getParamName)
         .def("getNumKnownParam", &RayEnvManager::getNumKnownParam)
 
         .def("getNormalizedParamSample", &RayEnvManager::getNormalizedParamSample)
